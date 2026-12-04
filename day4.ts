@@ -1,12 +1,15 @@
-//const part = Number(Deno.args[0] ?? 1);
+const part = Number(Deno.args[0] ?? 1);
 
 const input = Deno.readTextFileSync("input.txt");
 
-const barcodes = input.trim().split("\n");
+let barcodes = input.trim().split("\n");
+
+if (part === 2) {
+    barcodes = [barcodes.join("")];
+}
 
 let totalCount = 0;
 for (const barcode of barcodes) {
-
     sizeLoop: for (let size = 1; size <= barcode.length; size++) {
         const letterPossibilities: string[] = new Array(size).fill("?");
 
@@ -27,7 +30,7 @@ for (const barcode of barcodes) {
                 }
             }
         }
-        
+
         totalCount += size;
         break;
     }
