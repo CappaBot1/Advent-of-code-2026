@@ -34,7 +34,7 @@ function bksp(x: number): number {
     return Number(x.toString().slice(0, -1));
 }
 
-const buttons: ((x: number) => number)[] = input
+let buttons: ((x: number) => number)[] = input
     .trim()
     .split(" ")
     .map((button) => {
@@ -65,25 +65,15 @@ const buttons: ((x: number) => number)[] = input
         throw Error("I don't know this button: " + button);
     });
 
-function testButtons() {
-    console.log(add(3)(0));
-    console.log(add(3)(3));
-
-    console.log(mul(11)(123));
-
-    console.log(div(7)(118));
-    console.log(div(7)(16));
-
-    console.log(replace("1", "8")(101));
-
-    console.log(oct(123));
-
-    console.log(bksp(26));
-    console.log(bksp(2));
-    console.log(bksp(0));
+if (part === 2) {
+    buttons = buttons.map((fn) => {
+        return function safeFn(x: number) {
+            const res = fn(x);
+            if (res.toString().length > 4) return x;
+            return res;
+        };
+    });
 }
-
-if (part === 0) testButtons();
 
 const pushes = 3;
 
@@ -94,21 +84,46 @@ type NumberAndPath = {
 
 const numbersAndPaths: NumberAndPath[] = [{ num: 0, path: [] }];
 
-for (let i = 0; i < pushes; i++) {
-    for (const { num, path } of [...numbersAndPaths]) {
-        for (const button of buttons) {
-            const numOut = button(num);
-            const index = numbersAndPaths.find((x: NumberAndPath) =>
-                x.num === numOut
-            );
-            if (index === undefined) {
-                numbersAndPaths.push({
-                    num: numOut,
-                    path: [...path, button.name],
-                });
+if (part === 1) {
+    for (let i = 0; i < pushes; i++) {
+        for (const { num, path } of [...numbersAndPaths]) {
+            for (const button of buttons) {
+                const numOut = button(num);
+                const index = numbersAndPaths.find((x: NumberAndPath) =>
+                    x.num === numOut
+                );
+                
+                if (index === undefined) {
+                    numbersAndPaths.push({
+                        num: numOut,
+                        path: [...path, button.name],
+                    });
+                }
             }
         }
     }
+} else {
+    let changed = false;
+    do {
+        changed = false;
+
+        for (const { num, path } of [...numbersAndPaths]) {
+            for (const button of buttons) {
+                const numOut = button(num);
+                const index = numbersAndPaths.find((x: NumberAndPath) =>
+                    x.num === numOut
+                );
+
+                if (index === undefined) {
+                    changed = true;
+                    numbersAndPaths.push({
+                        num: numOut,
+                        path: [...path, button.name],
+                    });
+                }
+            }
+        }
+    } while (changed);
 }
 
 const total = numbersAndPaths.reduce(
