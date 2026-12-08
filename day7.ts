@@ -88,8 +88,6 @@ if (part === 1) {
 
     console.log(`${shovel.x},${shovel.y}`);
 } else {
-    console.log("solving part 2");
-
     const api = await z3.init();
     const ctx = new api.Context("main");
 
@@ -147,7 +145,7 @@ if (part === 1) {
 
                     solverx.add(locx.eq(refax.add(refbx).div(2)));
                     solvery.add(locy.eq(refay.add(refby).div(2)));
-                    
+
                     break;
                 }
                 default: {
@@ -169,19 +167,19 @@ if (part === 1) {
         });
 
     const name = "X";
-    console.log("solving for:", name);
 
-    const checkx = await solverx.check();
-    console.log("checkx:", checkx);
+    const checkxp = solverx.check();
+    const checkyp = solvery.check();
 
-    const checky = await solvery.check();
-    console.log("checky:", checky);
+    const [checkx, checky] = await Promise.all([checkxp, checkyp]);
 
     if (checkx !== "sat") throw Error("checx not sat");
     if (checky !== "sat") throw Error("checy not sat");
 
-    console.log(solverx.model().toString());
-    console.log(solvery.model().toString());
+    const x = Number(solverx.model().get(xMap.get(name)!).toString());
+    const y = Number(solvery.model().get(yMap.get(name)!).toString());
+
+    console.log(`${x},${y}`);
 
     await z3.killThreads(api.em);
 }
