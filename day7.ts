@@ -1,4 +1,4 @@
-import * as mathjs from "npm:mathjs";
+import * as z3 from "npm:z3-solver";
 // > oh no! adding library import!
 // I'm proud of my part 1 and part 2 is something I think is too hard for me to solve
 
@@ -90,12 +90,27 @@ if (part === 1) {
 } else {
     console.log("solving part 2");
 
-    type Rule = {
-        locations: { name: string; coefficient: number }[];
-        constants: { x: number; y: number };
-    };
+    const api = await z3.init();
+    const ctx = new api.Context("main");
 
-    const rules: Rule[] = [];
+    const solverx = new ctx.Solver();
+    const solvery = new ctx.Solver();
+
+    type LocationValue = z3.Arith;
+    const xMap = new Map<string, LocationValue>();
+    const yMap = new Map<string, LocationValue>();
+
+    // deno-lint-ignore no-inner-declarations
+    function getThingOrAdd(
+        map: Map<string, LocationValue>,
+        name: string,
+    ): LocationValue {
+        let val = map.get(name);
+        if (val !== undefined) return val;
+        val = ctx.Real.const(name);
+        map.set(name, val);
+        return val;
+    }
 
     input
         .trim()
@@ -109,10 +124,12 @@ if (part === 1) {
             switch (type) {
                 case "at": {
                     const [x, y] = parts.shift()!.split(",").map(Number);
-                    rules.push({
-                        locations: [{ name: location, coefficient: 1 }],
-                        constants: { x, y },
-                    });
+
+                    const locx = getThingOrAdd(xMap, location);
+                    const locy = getThingOrAdd(yMap, location);
+
+                    solverx.add(locx.eq(x));
+                    solvery.add(locy.eq(y));
                     break;
                 }
                 case "between": {
@@ -120,18 +137,17 @@ if (part === 1) {
                     parts.shift(); // get "and" out of the way
                     const refB = parts.shift()!;
 
-                    // location = (refA + refB) / 2
-                    // 2 * location = refA + refB
-                    // 2 * location + -1 * refA + -1 * refB = 0
+                    const locx = getThingOrAdd(xMap, location);
+                    const refax = getThingOrAdd(xMap, refA);
+                    const refbx = getThingOrAdd(xMap, refB);
 
-                    rules.push({
-                        locations: [
-                            { name: location, coefficient: 2 },
-                            { name: refA, coefficient: -1 },
-                            { name: refB, coefficient: -1 },
-                        ],
-                        constants: { x: 0, y: 0 },
-                    });
+                    const locy = getThingOrAdd(yMap, location);
+                    const refay = getThingOrAdd(yMap, refA);
+                    const refby = getThingOrAdd(yMap, refB);
+
+                    solverx.add(locx.eq(refax.add(refbx).div(2)));
+                    solvery.add(locy.eq(refay.add(refby).div(2)));
+                    
                     break;
                 }
                 default: {
@@ -139,65 +155,33 @@ if (part === 1) {
                     parts.shift(); // get "from" out of the way
                     const ref = parts.shift()!;
 
-                    // location = rel + pos
-                    // location + -1 * rel = pos
-                    rules.push({
-                        locations: [
-                            { name: location, coefficient: 1 },
-                            { name: ref, coefficient: -1 },
-                        ],
-                        constants: { x, y },
-                    });
+                    const locx = getThingOrAdd(xMap, location);
+                    const refx = getThingOrAdd(xMap, ref);
+
+                    const locy = getThingOrAdd(yMap, location);
+                    const refy = getThingOrAdd(yMap, ref);
+
+                    solverx.add(locx.eq(refx.add(x)));
+                    solvery.add(locy.eq(refy.add(y)));
+                    break;
                 }
             }
         });
 
-    // this will map names to their index number
-    const namesMap = new Map<string, number>();
+    const name = "X";
+    console.log("solving for:", name);
 
-    let n = 0;
-    for (const rule of rules) {
-        console.log(rule);
-        for (const { name } of rule.locations) {
-            const val = namesMap.get(name);
-            if (val !== undefined) continue;
-            namesMap.set(name, n++);
-        }
-    }
+    const checkx = await solverx.check();
+    console.log("checkx:", checkx);
 
-    console.log(namesMap);
+    const checky = await solvery.check();
+    console.log("checky:", checky);
 
-    const m: number[][] = [];
-    const cx: number[] = [];
-    const cy: number[] = [];
+    if (checkx !== "sat") throw Error("checx not sat");
+    if (checky !== "sat") throw Error("checy not sat");
 
-    for (const rule of rules) {
-        const arr = new Array(n).fill(0);
-        for (const { name, coefficient } of rule.locations) {
-            const locationIndex = namesMap.get(name);
-            if (locationIndex === undefined) {
-                throw Error("location could not be found: " + name);
-            }
-            arr[locationIndex] += coefficient;
-        }
-        m.push(arr);
-        cx.push(rule.constants.x);
-        cy.push(rule.constants.y);
-    }
+    console.log(solverx.model().toString());
+    console.log(solvery.model().toString());
 
-    console.log(m);
-    console.log(cx);
-    console.log(cy);
-
-    console.log(m.length);
-    console.log(m[0].length);
-    console.log(cx.length);
-    console.log(cy.length);
-
-    const name = "SHOVEL";
-    const i = namesMap.get(name)!;
-    const x = mathjs.lusolve(m, cx)[i];
-    const y = mathjs.lusolve(m, cy)[i];
-
-    console.log({ x, y });
+    await z3.killThreads(api.em);
 }
