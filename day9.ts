@@ -1,3 +1,5 @@
+const part = Number(Deno.args[0] ?? 1);
+
 const input = Deno.readTextFileSync("input.txt")
     .trim()
     .split("\n")
@@ -44,28 +46,28 @@ const rules = new Map<string, GridItem>([
 
 const grid = input.map((r) => r.map((x) => [...rules.get(x)!]));
 
-const calculations = input
-    .map((r, y) =>
-        r.map((_, x) => {
-            return { x, y };
-        })
-    )
-    .flat();
+function doCalculations(grid: GridItem[][]) {
+    const calculations = grid
+        .map((r, y) =>
+            r.map((_, x) => {
+                return { x, y };
+            })
+        )
+        .flat();
 
-
-function doCalculations() {
     while (calculations.length > 0) {
         const { x, y } = calculations.pop()!;
-        const possibilities = maybeGetItem({ x, y });
+        const possibilities = maybeGetItem(grid, { x, y });
 
         if (possibilities === undefined) continue;
         if (possibilities.length <= 1) continue;
 
         for (const possibility of [...possibilities]) {
-            const possible = checkPossible({ x, y }, possibility);
+            const possible = checkPossible(grid, { x, y }, possibility);
 
             if (!possible) {
                 possibilities.splice(possibilities.indexOf(possibility), 1);
+                if (possibilities.length === 0) return false;
                 for (const dir of [du, dd, dl, dr]) {
                     const { x: dx, y: dy } = dir;
                     calculations.push({ x: x + dx, y: y + dy });
@@ -73,9 +75,12 @@ function doCalculations() {
             }
         }
     }
+    
+    return true;
 }
 
 function checkPossible(
+    grid: GridItem[][],
     { x, y }: { x: number; y: number },
     directions: Trace,
 ): boolean {
@@ -87,7 +92,7 @@ function checkPossible(
                 (con.x === dx) && (con.y === dy)
             );
 
-            const other = maybeGetItem({ x: x + dx, y: y + dy });
+            const other = maybeGetItem(grid, { x: x + dx, y: y + dy });
             if (other === undefined) return !shouldConnect;
 
             const otherConnect = other
@@ -110,7 +115,7 @@ function checkPossible(
     return thisPossible;
 }
 
-function maybeGetItem({ x, y }: { x: number; y: number }) {
+function maybeGetItem(grid: GridItem[][], { x, y }: { x: number; y: number }) {
     const row = grid[y];
     if (row === undefined) return undefined;
     return row[x];
@@ -138,25 +143,131 @@ function gridCompute(
     });
 }
 
-// function prettyPrint(grid: (string | number)[][]) {
-//     console.log(grid.map((row) => row.join("")).join("\n"));
-// }
+function prettyPrint(grid: (string | number)[][]) {
+    console.log(grid.map((row) => row.join("")).join("\n"));
+}
+
+// part 2 stuff
+function collapse(grid: GridItem[][]): GridItem[][] | false {
+    const { x, y, n } = lowestEntropy(grid);
+
+    if (n === Infinity) {
+        if (checkValid(grid)) return grid;
+        return false;
+    }
+
+    const states = maybeGetItem(grid, { x, y });
+    if (states === undefined) throw "bad";
+
+    for (const state of states) {
+        const newGrid = copyGrid(grid);
+
+        newGrid[y][x] = [state];
+
+        doCalculations(newGrid);
+        const validNewGrid = collapse(newGrid);
+
+        if (validNewGrid) {
+            return validNewGrid;
+        }
+    }
+
+    return false;
+}
+
+function lowestEntropy(
+    grid: GridItem[][],
+): { x: number; y: number; n: number } {
+    return grid.reduce((prevRow, row, y) => {
+        const rowMin = row.reduce(
+            (prev, { length }, x) => {
+                if (length <= 1) return prev;
+                if (length < prev.n) return { x, y, n: length };
+                return prev;
+            },
+            prevRow
+        );
+        return rowMin.n < prevRow.n ? rowMin : prevRow;
+    }, { x: -1, y: -1, n: Infinity });
+}
+
+function copyGrid(grid: GridItem[][]): GridItem[][] {
+    return grid.map((row) => row.map((el) => [...el]));
+}
+
+const stepsNeeded = grid
+    .flat()
+    .reduce(
+        (prev, x) => (x.length === 0) ? prev - 1 : prev,
+        grid.length * grid[0].length,
+    );
+function checkValid(grid: GridItem[][]): boolean {
+    // walk around the grid to check if it's valid
+    const pos = { x: 0, y: 0 };
+    let facing: Direction = dr;
+
+    let steps = 0;
+
+    do {
+        // walk one tile
+        pos.x += facing.x;
+        pos.y += facing.y;
+        steps++;
+
+        const cell = maybeGetItem(grid, pos);
+
+        if (cell === undefined) return false;
+        if (cell.length > 1) throw Error("uncertainty!");
+
+        const trace = cell[0];
+
+        // face the new direction that isn't the one we came from
+        const nextFace = trace
+            .filter((dir) =>
+                !(
+                    (dir.x === -facing.x) &&
+                    (dir.y === -facing.y)
+                )
+            );
+        if (nextFace === undefined) throw Error("what?");
+        if (nextFace.length !== 1) return false;
+
+        facing = nextFace[0];
+    } while (!(pos.x === 0 && pos.y === 0));
+
+    return steps === stepsNeeded;
+}
 
 console.log("calculating...");
-doCalculations();
+// wave function collapse
+if (part === 1) doCalculations(grid);
+else {
+    console.log("part 2");
+
+    console.log("base calculations");
+    doCalculations(grid);
+    console.log("making new grid");
+    const newGrid = collapse(grid);
+
+    if (newGrid === false) throw Error("grid has no solutions");
+
+    for (let i = 0; i < grid.length; i++) {
+        grid[i] = newGrid[i];
+    }
+}
 console.log("calculated");
 
-//console.log();
+console.log();
 
-//const posGrid = gridCompute(grid);
-//console.log("posGrid:");
-//prettyPrint(posGrid);
+const posGrid = gridCompute(grid);
+console.log("posGrid:");
+prettyPrint(posGrid);
 
-//console.log();
+console.log();
 
 const goodGrid = gridCompute(grid, true);
-//console.log("goodGrid:");
-//prettyPrint(goodGrid);
+console.log("goodGrid:");
+prettyPrint(goodGrid);
 
 const costsGrid = gridMap(goodGrid, (el) => {
     switch (el) {
